@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heat Risk Screening — HeatShield</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav">
+  <a class="brand" href="index.html"><span class="brand-mark">✦</span> HeatShield</a>
+  <div class="nav-links">
+    <a href="personal.html" class="active">01 Screening</a>
+    <a href="location.html">02 Location</a>
+    <a href="environment.html">03 Weather &amp; History</a>
+    <a href="results.html">04 Dashboard</a>
+  </div>
+  <div class="progress"><span class="active"></span><span></span><span></span><span></span></div>
+</nav>
+<main class="form-page narrow">
+  <div class="form-intro">
+    <div class="eyebrow">STEP 01 · HEAT RISK SCREENING PROFILE</div>
+    <h1>Personal heat-safety<br>screening inputs.</h1>
+    <p>HeatShield collects only the minimal details needed to personalize your heat-safety recommendations. You are never required to disclose pregnancy status, and personal inputs are never sent to third-party weather APIs.</p>
+  </div>
+  <form id="personalForm" class="glass-form" novalidate>
+    <div id="personalError" class="error-banner" hidden></div>
+    <div class="field-grid">
+      <label for="age">Age (years) *
+        <input id="age" type="number" min="1" max="120" step="1" required placeholder="e.g. 42">
+      </label>
+      <label for="bloodPressureStatus">Blood pressure status *
+        <select id="bloodPressureStatus" required>
+          <option value="">Select blood pressure status</option>
+          <option value="normal">Normal</option>
+          <option value="high">High blood pressure</option>
+          <option value="low">Low blood pressure</option>
+          <option value="not_sure">Not sure</option>
+        </select>
+      </label>
+      <label for="pregnancyStatus">Pregnancy status (optional)
+        <select id="pregnancyStatus">
+          <option value="prefer_not_to_disclose">Prefer not to disclose</option>
+          <option value="not_pregnant">Not pregnant</option>
+          <option value="pregnant">Pregnant</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="location-note">
+      <div><strong>Medical &amp; Privacy Notice:</strong> This educational screening does not diagnose medical conditions and never recommends changing prescribed medication. Data stays in your browser session only.</div>
+    </div>
+
+    <div class="form-nav">
+      <a class="btn ghost" href="index.html">← Back</a>
+      <button type="button" id="clearHealthBtn" class="btn ghost small">Clear Inputs</button>
+      <button class="btn primary" type="submit">Continue to Location →</button>
+    </div>
+  </form>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

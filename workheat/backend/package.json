@@ -1,0 +1,16 @@
+{
+  "name": "heatshield-weather-backend",
+  "version": "1.2.0",
+  "private": true,
+  "description": "HeatShield backend for live WeatherAPI weather, 2021-2025 historical comparison, heat risk scoring, and personalized screening",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
