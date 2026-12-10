@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Weather &amp; 2021–2025 History — HeatShield</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav">
+  <a class="brand" href="index.html"><span class="brand-mark">✦</span> HeatShield</a>
+  <div class="nav-links">
+    <a href="personal.html">01 Screening</a>
+    <a href="location.html">02 Location</a>
+    <a href="environment.html" class="active">03 Weather &amp; History</a>
+    <a href="results.html">04 Dashboard</a>
+  </div>
+  <div class="progress"><span class="active"></span><span class="active"></span><span class="active"></span><span></span></div>
+</nav>
+<main class="dashboard-page">
+  <div class="dash-head">
+    <div>
+      <div class="eyebrow">STEP 03 · LIVE WEATHER SUMMARY &amp; 2021–2025 COMPARISON</div>
+      <h1>Environmental conditions.</h1>
+      <p id="weatherSub">Fetching real-time conditions from Open-Meteo…</p>
+    </div>
+    <div class="location-pill">⌖ <span id="locationLabel">Selected location</span></div>
+  </div>
+
+  <section class="glass-form">
+    <div class="controls-row">
+      <label for="envStateSelect">State / UT
+        <select id="envStateSelect"></select>
+      </label>
+      <label for="envPincode">Pincode (optional)
+        <input id="envPincode" type="text" maxlength="6" placeholder="e.g. 110001">
+      </label>
+      <label for="envDate">Historical Comparison Date
+        <input id="envDate" type="date">
+      </label>
+      <button id="envReloadBtn" type="button" class="btn primary">Update Weather</button>
+    </div>
+  </section>
+
+  <div id="weatherLoading" class="inline-result" hidden>Loading live Open-Meteo weather summary…</div>
+  <div id="weatherError" class="error-banner" hidden></div>
+
+  <section class="metrics" id="metrics"></section>
+
+  <section class="condition-card">
+    <div>
+      <span class="status-dot"></span>
+      <strong id="conditionTitle">Loading weather…</strong>
+      <p id="conditionText">Weather is retrieved automatically via Open-Meteo through the HeatShield backend.</p>
+    </div>
+    <div id="liveRiskPill" class="location-pill">Risk: Calculating…</div>
+  </section>
+
+  <!-- 2021-2025 Historical Weather Comparison (3 Separate Graphs) -->
+  <section class="glass-form">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2>Historical Weather Comparison (2021–2025)</h2>
+      <span id="histSourceBadge" class="badge badge-info">Open-Meteo ERA5 &amp; CAMS</span>
+    </div>
+    <p id="histReanalysisNote" class="muted" style="font-size:13px"></p>
+    <div id="histLoading" class="inline-result" hidden>Loading 2021–2025 Open-Meteo historical comparison…</div>
+    <div id="histSubStatus" class="warn-banner" hidden></div>
+    <div id="histSummaryMetrics" class="metrics"></div>
+
+    <div class="chart-grid">
+      <div class="chart-card full">
+        <h3>Graph 1 — Temperature Comparison (2021–2025)</h3>
+        <p class="chart-sub" id="envTempChartSub">Maximum and Minimum temperature (°C) on selected month &amp; day (ERA5 reanalysis)</p>
+        <div class="chart-wrap"><canvas id="envHistTempChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>Graph 2 — Humidity Comparison (2021–2025)</h3>
+        <p class="chart-sub">Relative humidity (%) on selected month &amp; day (ERA5 reanalysis)</p>
+        <div class="chart-wrap"><canvas id="envHistHumidityChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>Graph 3 — AQI Comparison (2021–2025)</h3>
+        <p class="chart-sub">Modelled US AQI (Open-Meteo CAMS, available from ~Aug 2022 onwards; missing years left blank)</p>
+        <div class="chart-wrap"><canvas id="envHistAqiChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table" id="envHistTable">
+        <thead>
+          <tr>
+            <th>Year</th><th>Date</th><th>Max Temp (°C)</th><th>Min Temp (°C)</th>
+            <th>Avg Temp (°C)</th><th>Humidity (%)</th><th>US AQI (CAMS)</th><th>PM2.5 (µg/m³)</th><th>Sources &amp; Status</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="form-nav">
+    <a class="btn ghost" href="location.html">← Back</a>
+    <button id="analyzeBtn" class="btn primary">Open Full Screening &amp; Risk Dashboard →</button>
+  </div>
+</main>
+<script src="vendor/chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HeatShield Dashboard — Live Weather, Risk Score, Screening &amp; 2021–2025 History</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav">
+  <a class="brand" href="index.html"><span class="brand-mark">✦</span> HeatShield</a>
+  <div class="nav-links">
+    <a href="personal.html">01 Screening</a>
+    <a href="location.html">02 Location</a>
+    <a href="environment.html">03 Weather &amp; History</a>
+    <a href="results.html" class="active">04 Dashboard</a>
+  </div>
+  <div class="progress"><span class="active"></span><span class="active"></span><span class="active"></span><span class="active"></span></div>
+</nav>
+
+<main class="results-page">
+  <div class="result-head">
+    <div>
+      <div class="eyebrow">HEATSHIELD DASHBOARD</div>
+      <h1>Heat Risk &amp; Weather Monitor</h1>
+      <p id="resultSub">Automatic Open-Meteo live weather &amp; air quality, 0–100 Heat Risk Score, personalized screening, 2021–2025 historical comparisons, and tailored safety guidance.</p>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button type="button" id="dashClearHealthBtn" class="btn ghost small">Clear Screening Data</button>
+    </div>
+  </div>
+
+  <!-- Location Selector Bar -->
+  <section class="glass-form">
+    <div class="controls-row">
+      <label for="dashStateSelect">State / Union Territory
+        <select id="dashStateSelect"></select>
+      </label>
+      <label for="dashPincode">Pincode (optional)
+        <input id="dashPincode" type="text" maxlength="6" placeholder="e.g. 110001">
+      </label>
+      <button id="dashLocationReloadBtn" type="button" class="btn primary">Update Location</button>
+    </div>
+  </section>
+
+  <!-- 1. LIVE WEATHER SUMMARY -->
+  <section class="glass-form" id="liveSummarySection">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2>1. Live Weather Summary</h2>
+      <span id="dashLiveRiskBadge" class="badge badge-info">Loading…</span>
+    </div>
+    <div id="dashLiveLoading" class="inline-result" hidden>Fetching real-time Open-Meteo observations…</div>
+    <div id="dashLiveError" class="error-banner" hidden></div>
+    <div id="dashLiveGrid" class="metrics"></div>
+    <p id="dashLiveMeta" class="muted" style="font-size:12px;margin-bottom:0"></p>
+  </section>
+
+  <!-- 2. HEAT RISK SCORE & 3. HEAT RISK SCREENING -->
+  <section class="risk-layout">
+    <div class="risk-card" id="heatRiskScoreSection">
+      <h2 style="text-align:left;font-size:22px">2. Heat Risk Score</h2>
+      <div class="ring" id="riskRing"><div><strong id="riskScore">--</strong><span>/100</span></div></div>
+      <div class="risk-level" id="riskLevel">Calculating…</div>
+      <p id="riskMessage"></p>
+      <div id="riskThresholdsNote" class="inline-result" style="text-align:left;font-size:12px">
+        Prototype screening thresholds: <strong>0–24 Low Risk</strong> · <strong>25–49 Moderate Risk</strong> · <strong>50–74 High Risk</strong> · <strong>75–100 Severe Risk</strong> (not official medical risk classifications).
+      </div>
+      <div style="text-align:left">
+        <h3>Environmental Contributing Factors</h3>
+        <div id="driverList"></div>
+        <div id="riskPersonalFactorsWrap" hidden style="margin-top:16px">
+          <h3>Personal Vulnerability Factors</h3>
+          <div id="riskPersonalFactors"></div>
+        </div>
+        <div id="riskPrecautionsWrap" hidden style="margin-top:16px">
+          <h3>Suggested Precautions</h3>
+          <ul id="riskPrecautionsList" class="clean-list" style="font-size:13px"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="drivers" id="heatScreeningSection">
+      <h2>3. Heat Risk Screening</h2>
+      <p class="muted" style="font-size:13px">Enter your screening details and submit to compute your combined score and Personalized Heat-Safety Recommendations immediately. Pregnancy status is optional.</p>
+      <form id="dashScreeningForm" novalidate>
+        <div id="dashScreenError" class="error-banner" hidden></div>
+        <div id="dashScreenLoading" class="inline-result" hidden>Running backend screening and risk calculation…</div>
+        <div class="field-grid three">
+          <label for="dashAge">Age (years) *
+            <input id="dashAge" type="number" min="1" max="120" step="1" required placeholder="e.g. 64">
+          </label>
+          <label for="dashBpStatus">Blood pressure status *
+            <select id="dashBpStatus" required>
+              <option value="">Select status</option>
+              <option value="normal">Normal</option>
+              <option value="high">High blood pressure</option>
+              <option value="low">Low blood pressure</option>
+              <option value="not_sure">Not sure</option>
+            </select>
+          </label>
+          <label for="dashPregnancyStatus">Pregnancy status (optional)
+            <select id="dashPregnancyStatus">
+              <option value="prefer_not_to_disclose">Prefer not to disclose</option>
+              <option value="not_pregnant">Not pregnant</option>
+              <option value="pregnant">Pregnant</option>
+            </select>
+          </label>
+        </div>
+        <button type="submit" class="btn primary">Run Heat Risk Screening</button>
+      </form>
+
+      <div id="screeningResultBox" style="margin-top:20px" hidden>
+        <div id="screeningStatusBanner" class="inline-result"></div>
+        <div class="summary-grid" id="screeningSummaryGrid"></div>
+        <div id="personalFactorsList" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. HISTORICAL WEATHER COMPARISON (2021-2025) — THREE SEPARATE GRAPHS -->
+  <section class="glass-form" id="historicalComparisonSection">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2>4. Historical Weather Comparison (2021–2025)</h2>
+      <span id="dashHistBadge" class="badge badge-info">Open-Meteo ERA5 &amp; CAMS</span>
+    </div>
+    <p id="dashHistDistinctionNote" class="muted">Select a calendar date (month &amp; day) to compare 2021, 2022, 2023, 2024, and 2025 across three dedicated charts.</p>
+
+    <div class="controls-row">
+      <label for="dashCompareDate" style="max-width:260px">Select Comparison Date (Month &amp; Day)
+        <input id="dashCompareDate" type="date">
+      </label>
+      <button id="dashHistRefreshBtn" type="button" class="btn ghost">Compare Selected Date</button>
+    </div>
+
+    <div id="dashHistLoading" class="inline-result" hidden>Fetching 2021–2025 Open-Meteo ERA5 &amp; CAMS records…</div>
+    <div id="dashHistUnavailableAlert" class="warn-banner" hidden></div>
+    <div id="dashHistError" class="error-banner" hidden></div>
+
+    <div id="dashHistSummaryCards" class="metrics"></div>
+
+    <div class="chart-grid">
+      <div class="chart-card full">
+        <h3>Graph 1 — Temperature Comparison (2021–2025)</h3>
+        <p class="chart-sub" id="dashHistTempSub">Maximum and Minimum daily temperatures (°C) — Open-Meteo ERA5 reanalysis estimate (not direct weather-station reading)</p>
+        <div class="chart-wrap"><canvas id="dashHistTempChart"></canvas></div>
+      </div>
+
+      <div class="chart-card">
+        <h3>Graph 2 — Humidity Comparison (2021–2025)</h3>
+        <p class="chart-sub">Daily mean relative humidity (%) — Open-Meteo ERA5 reanalysis estimate</p>
+        <div class="chart-wrap"><canvas id="dashHistHumidityChart"></canvas></div>
+      </div>
+
+      <div class="chart-card">
+        <h3>Graph 3 — AQI Comparison (2021–2025)</h3>
+        <p class="chart-sub">Modelled US AQI (Open-Meteo CAMS, available from ~Aug 2022; pre-coverage years marked unavailable)</p>
+        <div class="chart-wrap"><canvas id="dashHistAqiChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table" id="dashHistTable">
+        <thead>
+          <tr>
+            <th>Year</th><th>Date</th><th>Max Temp (°C)</th><th>Min Temp (°C)</th>
+            <th>Avg Temp (°C)</th><th>Humidity (%)</th><th>US AQI (CAMS)</th><th>PM2.5 (µg/m³)</th><th>Sources &amp; Status</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 5. PERSONALIZED HEAT-SAFETY RECOMMENDATIONS -->
+  <section class="glass-form" id="personalizedRecommendationsSection">
+    <h2>5. Personalized Heat-Safety Recommendations</h2>
+    <div id="recommendationsEmpty" class="inline-result">
+      Submit the <strong>Heat Risk Screening</strong> form above (Age, Blood pressure status, and optional Pregnancy status) to generate tailored recommendations combining your profile with live weather conditions.
+    </div>
+    <div id="recommendationsBody" hidden>
+      <ul id="guidance" class="clean-list"></ul>
+      <div class="field-grid" style="margin-top:16px">
+        <div class="stat-box">
+          <h3>Warning Signs Requiring Attention</h3>
+          <ul id="warningSignsList" class="clean-list"></ul>
+        </div>
+        <div class="stat-box">
+          <h3>Suggested Preventive Actions</h3>
+          <ul id="preventiveActionsList" class="clean-list"></ul>
+        </div>
+      </div>
+      <div id="medicalDisclaimerBox" class="warn-banner" style="margin-top:16px;margin-bottom:0"></div>
+    </div>
+  </section>
+</main>
+
+<script src="vendor/chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

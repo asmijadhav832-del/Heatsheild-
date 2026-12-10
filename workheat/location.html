@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Location &amp; Date — HeatShield</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav">
+  <a class="brand" href="index.html"><span class="brand-mark">✦</span> HeatShield</a>
+  <div class="nav-links">
+    <a href="personal.html">01 Screening</a>
+    <a href="location.html" class="active">02 Location</a>
+    <a href="environment.html">03 Weather &amp; History</a>
+    <a href="results.html">04 Dashboard</a>
+  </div>
+  <div class="progress"><span class="active"></span><span class="active"></span><span></span><span></span></div>
+</nav>
+<main class="form-page narrow">
+  <div class="form-intro">
+    <div class="eyebrow">STEP 02 · LOCATION &amp; COMPARISON DATE</div>
+    <h1>Select your State/UT<br>and 6-digit Pincode.</h1>
+    <p>HeatShield resolves your pincode or state coordinates to retrieve automatic Open-Meteo live weather and 2021–2025 historical climate records. Personal screening inputs are never sent to external weather providers.</p>
+  </div>
+  <form id="locationForm" class="glass-form" novalidate>
+    <div id="locationError" class="error-banner" hidden></div>
+    <div class="field-grid">
+      <label for="stateSelect">Indian State / Union Territory *
+        <select id="stateSelect" required><option value="">Loading states…</option></select>
+      </label>
+      <label for="pincode">Indian 6-digit Pincode *
+        <input id="pincode" type="text" inputmode="numeric" maxlength="6" pattern="[1-9][0-9]{5}" required placeholder="e.g. 110001">
+      </label>
+      <label for="analysisDate">Historical Comparison Date *
+        <input id="analysisDate" type="date" required>
+      </label>
+      <div style="display:flex;align-items:flex-end">
+        <button type="button" id="verifyPinBtn" class="btn ghost" style="width:100%">Verify Pincode &amp; Coordinates</button>
+      </div>
+    </div>
+
+    <div id="pinLookupPreview" class="inline-result" hidden></div>
+
+    <div class="location-note">
+      <div><strong>Automatic Provider:</strong> Live weather, 2021–2025 ERA5 reanalysis, and CAMS air quality run automatically via Open-Meteo with no manual API key required.</div>
+    </div>
+
+    <div class="form-nav">
+      <a class="btn ghost" href="personal.html">← Back</a>
+      <button class="btn primary" type="submit">Load Weather &amp; Dashboard →</button>
+    </div>
+  </form>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
