@@ -20,7 +20,7 @@
   <div class="form-intro">
     <div class="eyebrow">STEP 02 · LOCATION &amp; COMPARISON DATE</div>
     <h1>Select your State/UT<br>and 6-digit Pincode.</h1>
-    <p>HeatShield resolves your pincode or state coordinates to fetch live WeatherAPI readings and 2021–2025 historical weather. Personal screening inputs are never sent to WeatherAPI.</p>
+    <p>HeatShield resolves your pincode or state coordinates to retrieve automatic Open-Meteo live weather and 2021–2025 historical climate records. Personal screening inputs are never sent to external weather providers.</p>
   </div>
   <form id="locationForm" class="glass-form" novalidate>
     <div id="locationError" class="error-banner" hidden></div>
@@ -42,7 +42,7 @@
     <div id="pinLookupPreview" class="inline-result" hidden></div>
 
     <div class="location-note">
-      <div><strong>Security Note:</strong> WeatherAPI requests are sent strictly from the Node.js backend using environment variables in <code>backend/.env</code>.</div>
+      <div><strong>Automatic Provider:</strong> Live weather, 2021–2025 ERA5 reanalysis, and CAMS air quality run automatically via Open-Meteo with no manual API key required.</div>
     </div>
 
     <div class="form-nav">

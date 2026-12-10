@@ -22,7 +22,7 @@
     <div>
       <div class="eyebrow">HEATSHIELD DASHBOARD</div>
       <h1>Heat Risk &amp; Weather Monitor</h1>
-      <p id="resultSub">Real-time WeatherAPI summary, 0–100 Heat Risk Score, personalized screening, 2021–2025 historical comparison, and tailored safety guidance.</p>
+      <p id="resultSub">Automatic Open-Meteo live weather &amp; air quality, 0–100 Heat Risk Score, personalized screening, 2021–2025 historical comparisons, and tailored safety guidance.</p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button type="button" id="dashClearHealthBtn" class="btn ghost small">Clear Screening Data</button>
@@ -38,7 +38,7 @@
       <label for="dashPincode">Pincode (optional)
         <input id="dashPincode" type="text" maxlength="6" placeholder="e.g. 110001">
       </label>
-      <button id="dashLocationReloadBtn" type="button" class="btn primary">Load Location Weather</button>
+      <button id="dashLocationReloadBtn" type="button" class="btn primary">Update Location</button>
     </div>
   </section>
 
@@ -48,7 +48,7 @@
       <h2>1. Live Weather Summary</h2>
       <span id="dashLiveRiskBadge" class="badge badge-info">Loading…</span>
     </div>
-    <div id="dashLiveLoading" class="inline-result" hidden>Fetching real-time WeatherAPI observations…</div>
+    <div id="dashLiveLoading" class="inline-result" hidden>Fetching real-time Open-Meteo observations…</div>
     <div id="dashLiveError" class="error-banner" hidden></div>
     <div id="dashLiveGrid" class="metrics"></div>
     <p id="dashLiveMeta" class="muted" style="font-size:12px;margin-bottom:0"></p>
@@ -65,14 +65,22 @@
         Prototype screening thresholds: <strong>0–24 Low Risk</strong> · <strong>25–49 Moderate Risk</strong> · <strong>50–74 High Risk</strong> · <strong>75–100 Severe Risk</strong> (not official medical risk classifications).
       </div>
       <div style="text-align:left">
-        <h3>Contributing Factors</h3>
+        <h3>Environmental Contributing Factors</h3>
         <div id="driverList"></div>
+        <div id="riskPersonalFactorsWrap" hidden style="margin-top:16px">
+          <h3>Personal Vulnerability Factors</h3>
+          <div id="riskPersonalFactors"></div>
+        </div>
+        <div id="riskPrecautionsWrap" hidden style="margin-top:16px">
+          <h3>Suggested Precautions</h3>
+          <ul id="riskPrecautionsList" class="clean-list" style="font-size:13px"></ul>
+        </div>
       </div>
     </div>
 
     <div class="drivers" id="heatScreeningSection">
       <h2>3. Heat Risk Screening</h2>
-      <p class="muted" style="font-size:13px">Enter your details below and submit to calculate your combined screening score and Personalized Heat-Safety Recommendations immediately.</p>
+      <p class="muted" style="font-size:13px">Enter your screening details and submit to compute your combined score and Personalized Heat-Safety Recommendations immediately. Pregnancy status is optional.</p>
       <form id="dashScreeningForm" novalidate>
         <div id="dashScreenError" class="error-banner" hidden></div>
         <div id="dashScreenLoading" class="inline-result" hidden>Running backend screening and risk calculation…</div>
@@ -108,31 +116,45 @@
     </div>
   </section>
 
-  <!-- 4. HISTORICAL WEATHER COMPARISON (2021-2025) -->
+  <!-- 4. HISTORICAL WEATHER COMPARISON (2021-2025) — THREE SEPARATE GRAPHS -->
   <section class="glass-form" id="historicalComparisonSection">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <h2>4. Historical Weather Comparison (2021–2025)</h2>
-      <span id="dashHistBadge" class="badge badge-info">WeatherAPI</span>
+      <span id="dashHistBadge" class="badge badge-info">Open-Meteo ERA5 &amp; CAMS</span>
     </div>
-    <p class="muted">Select a date to compare maximum temperature, minimum temperature, average temperature, and humidity on that month &amp; day across 2021–2025 and today.</p>
+    <p id="dashHistDistinctionNote" class="muted">Select a calendar date (month &amp; day) to compare 2021, 2022, 2023, 2024, and 2025 across three dedicated charts.</p>
 
     <div class="controls-row">
-      <label for="dashCompareDate" style="max-width:260px">Select Comparison Date
+      <label for="dashCompareDate" style="max-width:260px">Select Comparison Date (Month &amp; Day)
         <input id="dashCompareDate" type="date">
       </label>
       <button id="dashHistRefreshBtn" type="button" class="btn ghost">Compare Selected Date</button>
     </div>
 
-    <div id="dashHistLoading" class="inline-result" hidden>Fetching 2021–2025 WeatherAPI records…</div>
+    <div id="dashHistLoading" class="inline-result" hidden>Fetching 2021–2025 Open-Meteo ERA5 &amp; CAMS records…</div>
     <div id="dashHistUnavailableAlert" class="warn-banner" hidden></div>
     <div id="dashHistError" class="error-banner" hidden></div>
 
     <div id="dashHistSummaryCards" class="metrics"></div>
 
-    <div class="chart-card full" style="margin:14px 0">
-      <h3>Year-Wise Temperature &amp; Humidity Comparison (2021–2025)</h3>
-      <p class="chart-sub" id="dashHistChartSub">Max Temp (°C), Min Temp (°C), Avg Temp (°C), and Humidity (%)</p>
-      <div class="chart-wrap"><canvas id="dashHistLineChart"></canvas></div>
+    <div class="chart-grid">
+      <div class="chart-card full">
+        <h3>Graph 1 — Temperature Comparison (2021–2025)</h3>
+        <p class="chart-sub" id="dashHistTempSub">Maximum and Minimum daily temperatures (°C) — Open-Meteo ERA5 reanalysis estimate (not direct weather-station reading)</p>
+        <div class="chart-wrap"><canvas id="dashHistTempChart"></canvas></div>
+      </div>
+
+      <div class="chart-card">
+        <h3>Graph 2 — Humidity Comparison (2021–2025)</h3>
+        <p class="chart-sub">Daily mean relative humidity (%) — Open-Meteo ERA5 reanalysis estimate</p>
+        <div class="chart-wrap"><canvas id="dashHistHumidityChart"></canvas></div>
+      </div>
+
+      <div class="chart-card">
+        <h3>Graph 3 — AQI Comparison (2021–2025)</h3>
+        <p class="chart-sub">Modelled US AQI (Open-Meteo CAMS, available from ~Aug 2022; pre-coverage years marked unavailable)</p>
+        <div class="chart-wrap"><canvas id="dashHistAqiChart"></canvas></div>
+      </div>
     </div>
 
     <div class="table-wrap">
@@ -140,7 +162,7 @@
         <thead>
           <tr>
             <th>Year</th><th>Date</th><th>Max Temp (°C)</th><th>Min Temp (°C)</th>
-            <th>Avg Temp (°C)</th><th>Humidity (%)</th><th>Condition</th><th>Availability / Source</th>
+            <th>Avg Temp (°C)</th><th>Humidity (%)</th><th>US AQI (CAMS)</th><th>PM2.5 (µg/m³)</th><th>Sources &amp; Status</th>
           </tr>
         </thead>
         <tbody></tbody>

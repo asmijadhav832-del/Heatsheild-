@@ -1,11 +1,7 @@
 /**
  * HeatShield Node.js / Express Backend Server
- * Services:
- *  - validationService (age, blood pressure status, pregnancy status, coordinates, pincode, dates)
- *  - locationService (Indian States/UTs & 6-digit Pincode resolution)
- *  - weatherService (WeatherAPI live current/forecast + heat index + WeatherAPI/CAMS AQI)
- *  - historicalService (WeatherAPI 2021–2025 + current year comparison with subscription checking)
- *  - healthScreeningService (0–100 Heat Risk Score & Personalized Heat-Safety Recommendations)
+ * Primary Weather & AQI Provider: Open-Meteo (no API key required)
+ * Optional Fallback: WeatherAPI (if configured privately in backend/.env)
  */
 require('dotenv').config();
 const path = require('path');
@@ -42,7 +38,7 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '256kb' }));
 
-// Protect backend secrets, source, logs, and PID files if accessed via HTTP
+// Protect backend secrets, source, logs, and PID files
 app.use((req, res, next) => {
   if (
     req.path.startsWith('/backend') ||
@@ -91,11 +87,11 @@ async function resolveQueryCoords(query) {
 
 // Health check
 app.get('/api/health', (_req, res) => {
-  const key = getWeatherApiKey();
   res.json({
     ok: true,
     service: 'HeatShield weather & screening backend',
-    weatherApiConfigured: Boolean(key && key !== 'paste_your_rotated_key_here' && key !== 'YOUR_WEATHER_API_KEY'),
+    primaryWeatherProvider: 'Open-Meteo (no API key required)',
+    optionalWeatherApiFallbackConfigured: Boolean(getWeatherApiKey()),
     modules: [
       'location',
       'live-weather-summary',
@@ -107,7 +103,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-// Location: States & Pincode resolution
+// Location endpoints
 app.get('/api/location/states', (_req, res) => {
   try {
     const states = getStates().map(s => ({ ...s, terrainInfo: getTerrainInfo(s.name) }));
@@ -130,12 +126,12 @@ app.get('/api/location/resolve', async (req, res) => {
   }
 });
 
-// Live Weather Summary (WeatherAPI + Heat Index + Live Environmental Heat Risk Score)
+// Live Weather Summary (Open-Meteo primary + Heat Index + Live Environmental Heat Risk Score)
 app.get('/api/weather', async (req, res) => {
   try {
     const resolved = await resolveQueryCoords(req.query);
     if (!resolved.valid) return res.status(resolved.status).json({ error: resolved.error });
-    const weather = await getLiveWeather(resolved.lat, resolved.lon);
+    const weather = await getLiveWeather(resolved.lat, resolved.lon, resolved.locationMeta.state);
     return res.json({
       ...weather,
       resolvedLocation: resolved.locationMeta
@@ -143,18 +139,17 @@ app.get('/api/weather', async (req, res) => {
   } catch (err) {
     const status = err.statusCode || 502;
     return res.status(status).json({
-      error: err.name === 'TimeoutError' ? 'Weather provider request timed out.' : err.message,
-      providerStatus: err.providerStatus || null
+      error: err.name === 'TimeoutError' ? 'Weather provider request timed out.' : err.message
     });
   }
 });
 
-// Heat Risk Score endpoint (GET by location or POST with weather payload + optional screening inputs)
+// Heat Risk Score endpoints
 app.get('/api/risk-score', async (req, res) => {
   try {
     const resolved = await resolveQueryCoords(req.query);
     if (!resolved.valid) return res.status(resolved.status).json({ error: resolved.error });
-    const weather = await getLiveWeather(resolved.lat, resolved.lon);
+    const weather = await getLiveWeather(resolved.lat, resolved.lon, resolved.locationMeta.state);
     const risk = calculateEnvironmentalRiskScore(weather);
     return res.json({
       location: resolved.locationMeta,
@@ -166,7 +161,8 @@ app.get('/api/risk-score', async (req, res) => {
         uvIndex: weather.uvIndex,
         windKph: weather.windKph,
         condition: weather.condition,
-        lastUpdated: weather.lastUpdated
+        lastUpdated: weather.lastUpdated,
+        source: weather.source
       },
       riskScore: risk
     });
@@ -194,7 +190,7 @@ app.post('/api/risk-score', (req, res) => {
   return res.json({ riskScore: risk });
 });
 
-// Screening validation & complete screening workflow (validates profile, fetches live weather if needed, runs risk + recommendations)
+// Screening validation & complete screening workflow
 app.post('/api/screening/validate', (req, res) => {
   const result = validateScreeningProfile(req.body || {});
   if (!result.valid) {
@@ -230,7 +226,7 @@ app.post('/api/screening', async (req, res) => {
         return res.status(400).json({ error: 'Valid weather data or location (state/pincode/coordinates) is required for screening.' });
       }
       resolvedLoc = resolved.locationMeta;
-      env = await getLiveWeather(resolved.lat, resolved.lon);
+      env = await getLiveWeather(resolved.lat, resolved.lon, resolvedLoc.state);
     }
 
     const screening = runPersonalizedScreening(validation.normalized, env);
@@ -246,11 +242,12 @@ app.post('/api/screening', async (req, res) => {
         temperatureC: env.temperatureC,
         feelsLikeC: env.feelsLikeC ?? null,
         humidityPercent: env.humidityPercent,
-        heatIndexC: screening.environmentalFactors?.[0]?.value || null,
+        heatIndexC: env.heatIndexC ?? null,
         windKph: env.windKph ?? null,
         uvIndex: env.uvIndex ?? null,
         condition: env.condition || null,
-        lastUpdated: env.lastUpdated || env.observationTime || null
+        lastUpdated: env.lastUpdated || env.observationTime || null,
+        source: env.source || 'Open-Meteo Forecast API'
       },
       screening
     });
@@ -259,13 +256,13 @@ app.post('/api/screening', async (req, res) => {
   }
 });
 
-// Historical Weather Comparison (2021–2025 + current year via WeatherAPI)
+// Historical Weather & AQI Comparison (2021–2025 via Open-Meteo ERA5 & CAMS)
 app.get('/api/historical/compare', async (req, res) => {
   try {
     const resolved = await resolveQueryCoords(req.query);
     if (!resolved.valid) return res.status(resolved.status).json({ error: resolved.error });
 
-    const defaultDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const defaultDate = new Date().toISOString().slice(0, 10);
     const dateCheck = validateIsoDate(req.query.date || defaultDate);
     if (!dateCheck.valid) return res.status(400).json({ error: dateCheck.error });
 

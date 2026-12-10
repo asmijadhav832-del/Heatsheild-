@@ -1,10 +1,9 @@
 /**
  * Air Quality Service:
- * - Parses WeatherAPI/CAMS current air-quality measurements (PM2.5, PM10, CO, O3, NO2, SO2, US EPA, UK DEFRA).
- * - Explicitly distinguishes WeatherAPI/CAMS modelled estimates from CPCB ground-monitoring stations.
- * - Checks WeatherAPI History API subscription availability for historical AQI (aqi=yes).
- * - Queries Open-Meteo CAMS Air Quality API as a documented historical modelled fallback where WeatherAPI history is plan-limited.
- * - Preserves missing observations as null (never replaces missing data with 0).
+ * - Primary: Open-Meteo Air Quality API (CAMS global modelled estimates, no API key required).
+ * - Optional fallback/supplementary parser: WeatherAPI/CAMS `air_quality` block.
+ * - Explicitly distinguishes CAMS modelled estimates from direct CPCB ground-monitoring readings.
+ * - Preserves missing observations as null (never replaces missing historical data with 0).
  */
 const cache = require('./cacheService');
 
@@ -25,60 +24,82 @@ function getUkDefraBand(index) {
   return { label: `Very High (${index}/10)`, band: 'Very High' };
 }
 
+function classifyUsAqi(usAqi) {
+  if (!Number.isFinite(usAqi)) return null;
+  if (usAqi <= 50) return 'Good';
+  if (usAqi <= 100) return 'Moderate';
+  if (usAqi <= 150) return 'Unhealthy for Sensitive Groups';
+  if (usAqi <= 200) return 'Unhealthy';
+  if (usAqi <= 300) return 'Very Unhealthy';
+  return 'Hazardous';
+}
+
 function numOrNull(v) {
   return typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(2)) : null;
 }
 
 /**
- * Normalize WeatherAPI `air_quality` block into an explicit, clearly attributed object.
+ * Fetch current/live air quality from Open-Meteo Air Quality API (no key required).
  */
-function parseWeatherApiAirQuality(aq, observationTime = null) {
-  if (!aq || typeof aq !== 'object') {
+async function fetchLiveAirQualityOpenMeteo(lat, lon) {
+  const cacheKey = `om_live_aqi:${Number(lat).toFixed(3)},${Number(lon).toFixed(3)}`;
+  const cached = cache.get(cacheKey, false);
+  if (cached) return cached;
+
+  const url = new URL('https://air-quality-api.open-meteo.com/v1/air-quality');
+  url.searchParams.set('latitude', String(lat));
+  url.searchParams.set('longitude', String(lon));
+  url.searchParams.set('current', 'us_aqi,european_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide');
+  url.searchParams.set('timezone', 'Asia/Kolkata');
+
+  try {
+    const resp = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    const data = await resp.json();
+    if (!resp.ok || !data?.current) {
+      return {
+        available: false,
+        source: 'Open-Meteo CAMS Air Quality',
+        dataType: 'modelled_estimate',
+        note: data?.reason || `Air quality service returned HTTP ${resp.status}.`
+      };
+    }
+
+    const c = data.current;
+    const usAqi = numOrNull(c.us_aqi);
+    const out = {
+      available: [usAqi, c.pm2_5, c.pm10].some(v => typeof v === 'number' && Number.isFinite(v)),
+      usAqi: usAqi !== null ? Math.round(usAqi) : null,
+      usAqiCategory: classifyUsAqi(usAqi),
+      europeanAqi: numOrNull(c.european_aqi) !== null ? Math.round(c.european_aqi) : null,
+      pm2_5: numOrNull(c.pm2_5),
+      pm10: numOrNull(c.pm10),
+      o3: numOrNull(c.ozone),
+      no2: numOrNull(c.nitrogen_dioxide),
+      so2: numOrNull(c.sulphur_dioxide),
+      co: numOrNull(c.carbon_monoxide),
+      observationTime: c.time || null,
+      source: 'Open-Meteo CAMS Air Quality',
+      dataType: 'modelled_estimate',
+      distinctionNote: 'Modelled Copernicus Atmosphere Monitoring Service (CAMS) estimate via Open-Meteo — not a direct CPCB ground-monitoring station reading.'
+    };
+    cache.set(cacheKey, out, 15 * 60 * 1000, false);
+    return out;
+  } catch (err) {
     return {
       available: false,
-      source: 'WeatherAPI/CAMS',
+      source: 'Open-Meteo CAMS Air Quality',
       dataType: 'modelled_estimate',
-      note: 'Air-quality payload was not returned by WeatherAPI for this request.'
+      note: `Air quality request failed: ${err.message}`
     };
   }
-
-  const usEpaIndex = numOrNull(aq['us-epa-index']);
-  const gbDefraIndex = numOrNull(aq['gb-defra-index']);
-  const usInfo = usEpaIndex ? US_EPA_LABELS[Math.round(usEpaIndex)] || { label: `Index ${usEpaIndex}` } : null;
-  const ukInfo = gbDefraIndex ? getUkDefraBand(Math.round(gbDefraIndex)) : null;
-
-  return {
-    available: true,
-    pm2_5: numOrNull(aq.pm2_5),
-    pm10: numOrNull(aq.pm10),
-    co: numOrNull(aq.co),
-    o3: numOrNull(aq.o3),
-    no2: numOrNull(aq.no2),
-    so2: numOrNull(aq.so2),
-    units: {
-      pollutants: 'µg/m³',
-      usEpaIndex: '1–6 US EPA scale (not Indian CPCB AQI)',
-      ukDefraIndex: '1–10 UK DEFRA Daily Air Quality Index (not Indian CPCB AQI)'
-    },
-    usEpaIndex: usEpaIndex !== null ? Math.round(usEpaIndex) : null,
-    usEpaCategory: usInfo ? usInfo.label : null,
-    ukDefraIndex: gbDefraIndex !== null ? Math.round(gbDefraIndex) : null,
-    ukDefraCategory: ukInfo ? ukInfo.label : null,
-    indianCpcbAqiAvailable: false,
-    source: 'WeatherAPI/CAMS',
-    dataType: 'modelled_estimate',
-    observationTime,
-    distinctionNote: 'Modelled global Copernicus Atmosphere Monitoring Service (CAMS) estimate via WeatherAPI — not a local CPCB ground-monitoring station reading. Indices shown are US EPA (1–6) and UK DEFRA (1–10), not Indian CPCB National AQI.'
-  };
 }
 
 /**
- * Retrieve historical air quality for a single date from Open-Meteo CAMS Air Quality API
- * when WeatherAPI History API is unavailable or does not return historical AQI.
+ * Retrieve historical air quality for a single date from Open-Meteo CAMS Air Quality API.
  * Coverage starts around August 2022; earlier dates return null without substituting zeros.
  */
 async function fetchHistoricalAirQualityCams(lat, lon, dateStr) {
-  const cacheKey = `om_aqi:${lat}:${lon}:${dateStr}`;
+  const cacheKey = `om_aqi_v3:${Number(lat).toFixed(3)},${Number(lon).toFixed(3)}:${dateStr}`;
   const cached = cache.get(cacheKey, true);
   if (cached) return cached;
 
@@ -97,6 +118,10 @@ async function fetchHistoricalAirQualityCams(lat, lon, dateStr) {
       return {
         available: false,
         date: dateStr,
+        usAqi: null,
+        europeanAqi: null,
+        pm2_5: null,
+        pm10: null,
         source: 'Open-Meteo CAMS Air Quality',
         dataType: 'modelled_estimate',
         reason: data?.reason || `HTTP ${resp.status}`
@@ -107,45 +132,49 @@ async function fetchHistoricalAirQualityCams(lat, lon, dateStr) {
     const meanValid = (arr) => {
       const vals = (arr || []).filter(v => typeof v === 'number' && Number.isFinite(v));
       if (!vals.length) return null;
-      return Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2));
+      return Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1));
     };
 
     const pm2_5 = meanValid(h.pm2_5);
     const pm10 = meanValid(h.pm10);
+    const usAqiRaw = meanValid(h.us_aqi);
+    const usAqi = usAqiRaw !== null ? Math.round(usAqiRaw) : null;
+    const europeanAqiRaw = meanValid(h.european_aqi);
+    const europeanAqi = europeanAqiRaw !== null ? Math.round(europeanAqiRaw) : null;
     const co = meanValid(h.carbon_monoxide);
     const no2 = meanValid(h.nitrogen_dioxide);
     const so2 = meanValid(h.sulphur_dioxide);
     const o3 = meanValid(h.ozone);
-    const usAqiNumeric = meanValid(h.us_aqi);
-    const europeanAqi = meanValid(h.european_aqi);
 
-    const anyAvailable = [pm2_5, pm10, co, no2, so2, o3, usAqiNumeric].some(v => v !== null);
+    const anyAvailable = [usAqi, europeanAqi, pm2_5, pm10].some(v => v !== null);
     const result = {
       available: anyAvailable,
       date: dateStr,
+      usAqi,
+      usAqiCategory: classifyUsAqi(usAqi),
+      europeanAqi,
       pm2_5,
       pm10,
       co,
       no2,
       so2,
       o3,
-      usAqiNumeric,
-      europeanAqi,
-      usEpaIndex: null,
-      ukDefraIndex: null,
-      indianCpcbAqiAvailable: false,
-      source: 'Open-Meteo CAMS (reanalysis/modelled)',
+      source: 'Open-Meteo CAMS Air Quality',
       dataType: 'modelled_estimate',
       note: anyAvailable
-        ? 'Daily mean of hourly CAMS modelled concentrations (µg/m³) & US AQI (0–500 scale), not CPCB ground-monitoring data.'
-        : 'Historical CAMS air-quality observations unavailable for this date (typically pre-August 2022); missing values kept as null.'
+        ? 'Daily mean of hourly CAMS modelled US AQI & pollutants (not CPCB ground-station monitoring).'
+        : 'Historical CAMS air-quality data unavailable for this date (Open-Meteo CAMS archive begins ~August 2022); kept as unavailable.'
     };
-    cache.set(cacheKey, result, 24 * 60 * 60 * 1000, true);
+    cache.set(cacheKey, result, 7 * 24 * 60 * 60 * 1000, true);
     return result;
   } catch (err) {
     return {
       available: false,
       date: dateStr,
+      usAqi: null,
+      europeanAqi: null,
+      pm2_5: null,
+      pm10: null,
       source: 'Open-Meteo CAMS Air Quality',
       dataType: 'modelled_estimate',
       reason: err.message
@@ -153,9 +182,38 @@ async function fetchHistoricalAirQualityCams(lat, lon, dateStr) {
   }
 }
 
+function parseWeatherApiAirQuality(aq, observationTime = null) {
+  if (!aq || typeof aq !== 'object') {
+    return { available: false, source: 'WeatherAPI/CAMS', dataType: 'modelled_estimate' };
+  }
+  const usEpaIndex = numOrNull(aq['us-epa-index']);
+  const gbDefraIndex = numOrNull(aq['gb-defra-index']);
+  const usInfo = usEpaIndex ? US_EPA_LABELS[Math.round(usEpaIndex)] || null : null;
+  const ukInfo = gbDefraIndex ? getUkDefraBand(Math.round(gbDefraIndex)) : null;
+  return {
+    available: true,
+    pm2_5: numOrNull(aq.pm2_5),
+    pm10: numOrNull(aq.pm10),
+    co: numOrNull(aq.co),
+    o3: numOrNull(aq.o3),
+    no2: numOrNull(aq.no2),
+    so2: numOrNull(aq.so2),
+    usEpaIndex: usEpaIndex !== null ? Math.round(usEpaIndex) : null,
+    usEpaCategory: usInfo ? usInfo.label : null,
+    ukDefraIndex: gbDefraIndex !== null ? Math.round(gbDefraIndex) : null,
+    ukDefraCategory: ukInfo ? ukInfo.label : null,
+    observationTime,
+    source: 'WeatherAPI/CAMS (optional fallback)',
+    dataType: 'modelled_estimate',
+    distinctionNote: 'Modelled CAMS estimate via WeatherAPI — not a direct CPCB ground-station reading.'
+  };
+}
+
 module.exports = {
-  parseWeatherApiAirQuality,
+  fetchLiveAirQualityOpenMeteo,
   fetchHistoricalAirQualityCams,
+  parseWeatherApiAirQuality,
+  classifyUsAqi,
   US_EPA_LABELS,
   getUkDefraBand
 };

@@ -183,36 +183,46 @@ async function initLocationPage() {
   });
 }
 
-/* ---------------- SHARED RENDERER: 2021-2025 HISTORICAL COMPARISON ---------------- */
+/* ---------------- SHARED RENDERER: 2021-2025 THREE SEPARATE CHARTS ---------------- */
 function renderHistoricalComparison2021To2025(h, els) {
   if (els.badgeEl) {
-    els.badgeEl.textContent = h.subscriptionStatus.allHistoricalYearsAvailable
-      ? 'WeatherAPI History (2021–2025 Complete)'
-      : 'WeatherAPI (Partial / Subscription Check)';
+    const wxCount = h.availability?.weatherAvailableYears?.length || 0;
+    const aqiCount = h.availability?.aqiAvailableYears?.length || 0;
+    els.badgeEl.textContent = `Open-Meteo ERA5 (${wxCount}/5 yrs) · CAMS AQI (${aqiCount}/5 yrs)`;
+  }
+
+  if (els.distinctionEl) {
+    els.distinctionEl.textContent = h.reanalysisDistinctionNote;
   }
 
   if (els.unavailableEl) {
-    if (h.subscriptionStatus.unavailableYears.length > 0) {
+    const wxMiss = h.availability?.weatherUnavailableYears || [];
+    const aqiMiss = h.availability?.aqiUnavailableYears || [];
+    if (wxMiss.length > 0 || aqiMiss.length > 0) {
       els.unavailableEl.hidden = false;
-      els.unavailableEl.innerHTML = `
-        <strong>WeatherAPI Historical Availability Notice (${h.monthDay}):</strong><br>
-        ${h.subscriptionStatus.summaryMessage}<br>
-        <small>Unavailable years: ${h.subscriptionStatus.unavailableYears.map(u => `${u.year} (${u.date})`).join(', ')}. No fabricated or random weather data was substituted.</small>
-      `;
+      const lines = [];
+      if (wxMiss.length > 0) {
+        lines.push(`<strong>Unavailable Historical Weather Years (${h.monthDay}):</strong> ${wxMiss.map(u => `${u.year} (${u.reason})`).join('; ')}`);
+      }
+      if (aqiMiss.length > 0) {
+        lines.push(`<strong>Unavailable Historical AQI Years (${h.monthDay}):</strong> ${aqiMiss.map(u => `${u.year}`).join(', ')} — Open-Meteo CAMS historical air quality begins ~August 2022 (or calendar date unavailable). Missing values are shown honestly without invented data.`);
+      }
+      els.unavailableEl.innerHTML = lines.join('<br>');
     } else {
       els.unavailableEl.hidden = true;
     }
   }
 
   const s = h.summary || {};
+  const aqiCmp = s.availableAqiComparison || {};
   if (els.summaryEl) {
     els.summaryEl.innerHTML = [
-      ['Hottest Year (2021–25)', s.hottestYear ? `${s.hottestYear.year} (${s.hottestYear.maxTempC} °C)` : 'Unavailable', s.hottestYear ? s.hottestYear.date : 'No historical WeatherAPI records'],
-      ['Coldest Year (2021–25)', s.coldestYear ? `${s.coldestYear.year} (${s.coldestYear.minTempC} °C)` : 'Unavailable', s.coldestYear ? s.coldestYear.date : 'No historical WeatherAPI records'],
-      ['Highest Recorded Temp', fmt(s.highestRecordedTempC, ' °C'), 'Peak max across available years'],
-      ['Avg Historical Temp', fmt(s.historicalAverageTempC, ' °C'), `Mean across ${h.subscriptionStatus.availableYears.filter(y => y <= 2025).length} historical year(s)`],
-      ['Current Temp', fmt(s.currentTempC, ' °C'), s.currentTempTimestamp ? `Updated ${s.currentTempTimestamp}` : (s.currentWeatherError || 'Live WeatherAPI')],
-      ['Deviation vs Hist Avg', s.tempDeviationFromHistoricalAvgC !== null ? `${s.tempDeviationFromHistoricalAvgC >= 0 ? '+' : ''}${s.tempDeviationFromHistoricalAvgC} °C` : 'Unavailable', s.selectedDateTempDiffFromHistAvgC !== null ? `Selected date diff: ${s.selectedDateTempDiffFromHistAvgC >= 0 ? '+' : ''}${s.selectedDateTempDiffFromHistAvgC} °C` : 'Requires historical average']
+      ['Hottest Year', s.hottestYear ? `${s.hottestYear.year} (${s.hottestYear.maxTempC} °C)` : 'Unavailable', s.hottestYear ? `Date: ${s.hottestYear.date}` : 'No ERA5 data'],
+      ['Coldest Year', s.coldestYear ? `${s.coldestYear.year} (${s.coldestYear.minTempC} °C)` : 'Unavailable', s.coldestYear ? `Date: ${s.coldestYear.date}` : 'No ERA5 data'],
+      ['Highest Max Temp', fmt(s.highestMaxTempC, ' °C'), s.hottestYear ? `Recorded in ${s.hottestYear.year}` : '—'],
+      ['Highest Min Temp', s.highestMinTemp ? fmt(s.highestMinTemp.minTempC, ' °C') : 'Unavailable', s.highestMinTemp ? `Warmest night/min in ${s.highestMinTemp.year}` : '—'],
+      ['Highest Humidity', s.highestHumidity ? fmt(s.highestHumidity.humidityPct, ' %') : 'Unavailable', s.highestHumidity ? `Recorded in ${s.highestHumidity.year}` : '—'],
+      ['Available AQI Comparison', aqiCmp.peakUsAqi ? `Peak US AQI ${aqiCmp.peakUsAqi.usAqi} (${aqiCmp.peakUsAqi.year})` : 'Unavailable', aqiCmp.availableYearsCount ? `Mean ${aqiCmp.meanUsAqi} across ${aqiCmp.availableYears.join(', ')}` : 'CAMS starts ~Aug 2022']
     ].map(([k, v, sub]) => `
       <div class="metric">
         <small>${k}</small>
@@ -221,17 +231,39 @@ function renderHistoricalComparison2021To2025(h, els) {
       </div>`).join('');
   }
 
-  const labels = h.years.map(r => `${r.year}${r.isCurrentDay ? ' (Today)' : ''}`);
-  if (els.chartId) {
-    mountChart(els.chartId, {
+  const labels = h.years.map(r => (r.date ? `${r.year}\n(${r.date.slice(5)})` : `${r.year}\n(N/A)`));
+
+  // Graph 1 — Temperature Comparison (Max & Min °C)
+  if (els.tempChartId) {
+    mountChart(els.tempChartId, {
       type: 'line',
       data: {
         labels,
         datasets: [
-          { label: 'Max Temp (°C)', data: h.years.map(r => r.maxTempC), borderColor: '#ff6f72', backgroundColor: '#ff6f7233', tension: 0.25, spanGaps: false, yAxisID: 'y' },
-          { label: 'Avg Temp (°C)', data: h.years.map(r => r.avgTempC), borderColor: '#62e6ba', backgroundColor: '#62e6ba33', tension: 0.25, spanGaps: false, yAxisID: 'y' },
-          { label: 'Min Temp (°C)', data: h.years.map(r => r.minTempC), borderColor: '#69b4ff', backgroundColor: '#69b4ff33', tension: 0.25, spanGaps: false, yAxisID: 'y' },
-          { label: 'Humidity (%)', data: h.years.map(r => r.humidityPct), borderColor: '#ffb45e', backgroundColor: '#ffb45e33', borderDash: [5, 4], tension: 0.25, spanGaps: false, yAxisID: 'y1' }
+          {
+            label: 'Maximum Temperature (°C)',
+            data: h.years.map(r => r.maxTempC),
+            borderColor: '#ff6f72',
+            backgroundColor: '#ff6f7233',
+            borderWidth: 3,
+            pointRadius: 6,
+            pointHoverRadius: 8,
+            pointBackgroundColor: '#ff6f72',
+            tension: 0.2,
+            spanGaps: false
+          },
+          {
+            label: 'Minimum Temperature (°C)',
+            data: h.years.map(r => r.minTempC),
+            borderColor: '#69b4ff',
+            backgroundColor: '#69b4ff33',
+            borderWidth: 3,
+            pointRadius: 6,
+            pointHoverRadius: 8,
+            pointBackgroundColor: '#69b4ff',
+            tension: 0.2,
+            spanGaps: false
+          }
         ]
       },
       options: {
@@ -239,24 +271,122 @@ function renderHistoricalComparison2021To2025(h, els) {
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { labels: { color: CHART_COLORS.legend } },
-          tooltip: { enabled: true }
+          legend: { labels: { color: CHART_COLORS.legend, font: { size: 13 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y !== null ? ctx.parsed.y + ' °C' : 'Unavailable'}`
+            }
+          }
         },
         scales: {
-          x: { ticks: { color: CHART_COLORS.ticks }, grid: { color: CHART_COLORS.grid } },
+          x: { ticks: { color: CHART_COLORS.ticks, font: { size: 12 } }, grid: { color: CHART_COLORS.grid } },
           y: {
-            position: 'left',
-            title: { display: true, text: 'Temperature (°C)', color: CHART_COLORS.ticks },
-            ticks: { color: CHART_COLORS.ticks },
+            title: { display: true, text: 'Temperature (°C)', color: CHART_COLORS.ticks, font: { size: 12 } },
+            ticks: { color: CHART_COLORS.ticks, font: { size: 12 } },
             grid: { color: CHART_COLORS.grid }
-          },
-          y1: {
-            position: 'right',
+          }
+        }
+      }
+    });
+  }
+
+  // Graph 2 — Humidity Comparison (%)
+  if (els.humidityChartId) {
+    mountChart(els.humidityChartId, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Relative Humidity (%)',
+            data: h.years.map(r => r.humidityPct),
+            borderColor: '#62e6ba',
+            backgroundColor: '#62e6ba28',
+            fill: true,
+            borderWidth: 3,
+            pointRadius: 6,
+            pointHoverRadius: 8,
+            pointBackgroundColor: '#62e6ba',
+            tension: 0.25,
+            spanGaps: false
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: CHART_COLORS.legend, font: { size: 13 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `Relative Humidity: ${ctx.parsed.y !== null ? ctx.parsed.y + '%' : 'Unavailable'}`
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: CHART_COLORS.ticks, font: { size: 12 } }, grid: { color: CHART_COLORS.grid } },
+          y: {
             min: 0,
             max: 100,
-            title: { display: true, text: 'Humidity (%)', color: CHART_COLORS.ticks },
-            ticks: { color: CHART_COLORS.ticks },
-            grid: { drawOnChartArea: false }
+            title: { display: true, text: 'Relative Humidity (%)', color: CHART_COLORS.ticks, font: { size: 12 } },
+            ticks: { color: CHART_COLORS.ticks, font: { size: 12 } },
+            grid: { color: CHART_COLORS.grid }
+          }
+        }
+      }
+    });
+  }
+
+  // Graph 3 — AQI Comparison (US AQI, honest gaps when unavailable)
+  if (els.aqiChartId) {
+    mountChart(els.aqiChartId, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'US AQI (CAMS Modelled)',
+            data: h.years.map(r => r.usAqi),
+            backgroundColor: h.years.map(r => {
+              if (r.usAqi === null) return 'rgba(147, 170, 164, 0.15)';
+              if (r.usAqi > 200) return '#ff6f72cc';
+              if (r.usAqi > 150) return '#ff8a5ecc';
+              if (r.usAqi > 100) return '#ffb45ecc';
+              if (r.usAqi > 50) return '#b7ef72cc';
+              return '#62e6bacc';
+            }),
+            borderColor: '#ffb45e',
+            borderWidth: 1.5,
+            borderRadius: 6
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: CHART_COLORS.legend, font: { size: 13 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const row = h.years[ctx.dataIndex];
+                if (!row || row.usAqi === null) return `US AQI: Unavailable (${row?.aqiNote || 'pre-Aug 2022'})`;
+                return [
+                  `US AQI: ${row.usAqi} (${row.usAqiCategory || 'Modelled'})`,
+                  `PM2.5: ${row.pm2_5 ?? '--'} µg/m³ · PM10: ${row.pm10 ?? '--'} µg/m³`
+                ];
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: CHART_COLORS.ticks, font: { size: 12 } }, grid: { color: CHART_COLORS.grid } },
+          y: {
+            beginAtZero: true,
+            title: { display: true, text: 'US AQI (0–500 scale)', color: CHART_COLORS.ticks, font: { size: 12 } },
+            ticks: { color: CHART_COLORS.ticks, font: { size: 12 } },
+            grid: { color: CHART_COLORS.grid }
           }
         }
       }
@@ -267,15 +397,16 @@ function renderHistoricalComparison2021To2025(h, els) {
     const tbody = els.tableEl.querySelector('tbody');
     tbody.innerHTML = h.years.map(r => `
       <tr>
-        <td><strong>${r.year}</strong>${r.isCurrentDay ? ' <span class="badge badge-ok">Today</span>' : ''}</td>
-        <td>${r.date}${r.leapAdjusted ? ' *' : ''}</td>
+        <td><strong>${r.year}</strong></td>
+        <td>${r.date || '<span class="badge badge-warn">No Feb 29</span>'}</td>
         <td>${fmt(r.maxTempC, ' °C')}</td>
         <td>${fmt(r.minTempC, ' °C')}</td>
         <td>${fmt(r.avgTempC, ' °C')}</td>
         <td>${fmt(r.humidityPct, ' %')}</td>
-        <td>${r.condition || '—'}</td>
+        <td>${r.usAqi !== null ? `${r.usAqi} (${r.usAqiCategory || ''})` : '<span class="badge badge-miss">Unavailable</span>'}</td>
+        <td>${r.pm2_5 !== null ? fmt(r.pm2_5, ' µg/m³') : '<span class="badge badge-miss">Unavailable</span>'}</td>
         <td>${r.available
-          ? `<span class="badge badge-ok">${r.source}</span>`
+          ? `<span class="badge badge-ok">ERA5 Reanalysis</span> ${r.aqiAvailable ? '<span class="badge badge-info">CAMS AQI</span>' : '<span class="badge badge-warn">AQI Unavailable</span>'}`
           : `<span class="badge badge-warn">Unavailable</span> <small class="muted">${r.unavailableReason || ''}</small>`}</td>
       </tr>`).join('');
   }
@@ -314,12 +445,13 @@ async function initEnvironmentPage() {
 
       saveSession('env', d);
       const risk = d.environmentalRisk || {};
+      const aq = d.airQuality || {};
       const items = [
-        ['📍', 'Current Location', `${stateLabel}`, d.location],
+        ['📍', 'Current Location', `${stateLabel}`, d.source],
         ['☀', 'Current Temp', fmt(d.temperatureC, ' °C'), `Feels like ${fmt(d.feelsLikeC, ' °C')}`],
         ['🌡', 'Heat Index', fmt(d.heatIndexC, ' °C'), `UV Index ${d.uvIndex ?? '--'}`],
-        ['◌', 'Humidity', fmt(d.humidityPercent, ' %', 0), d.condition],
-        ['≋', 'Wind Speed', fmt(d.windKph, ' km/h'), `Updated ${d.lastUpdated || d.observationTime}`]
+        ['💧', 'Humidity', fmt(d.humidityPercent, ' %', 0), d.condition],
+        ['≋', 'Wind & AQI', fmt(d.windKph, ' km/h'), aq.available ? `US AQI ${aq.usAqi} (CAMS)` : 'AQI unavailable']
       ];
       $('#metrics').innerHTML = items.map(x => `
         <div class="metric">
@@ -330,9 +462,9 @@ async function initEnvironmentPage() {
         </div>`).join('');
 
       $('#conditionTitle').textContent = `${d.condition} · ${d.temperatureC} °C`;
-      $('#conditionText').textContent = `Last updated: ${d.lastUpdated || d.observationTime} (${d.tzId}) via WeatherAPI.`;
+      $('#conditionText').textContent = `${d.attributionNote || d.source} Last updated: ${d.lastUpdated || d.observationTime} (${d.tzId}).`;
       $('#liveRiskPill').textContent = risk.available ? `${risk.category} (${risk.score}/100)` : 'Risk Unavailable';
-      $('#weatherSub').textContent = `Live WeatherAPI observations loaded for ${stateLabel}.`;
+      $('#weatherSub').textContent = `Live observations loaded for ${stateLabel}.`;
     } catch (err) {
       $('#weatherError').hidden = false;
       $('#weatherError').textContent = `Failed to load live weather: ${err.message}`;
@@ -345,11 +477,15 @@ async function initEnvironmentPage() {
       const hRes = await fetch(`${API_BASE}/api/historical/compare?lat=${encodeURIComponent(activeLoc.lat)}&lon=${encodeURIComponent(activeLoc.lon)}&date=${encodeURIComponent(targetDate)}&state=${encodeURIComponent(stateLabel)}`);
       const h = await hRes.json();
       if (!hRes.ok) throw new Error(h.error || `HTTP ${hRes.status}`);
+      $('#envTempChartSub').textContent = `${stateLabel} · ${h.monthDay} across 2021–2025 (Open-Meteo ERA5 reanalysis)`;
       renderHistoricalComparison2021To2025(h, {
         badgeEl: $('#histSourceBadge'),
+        distinctionEl: $('#histReanalysisNote'),
         unavailableEl: $('#histSubStatus'),
         summaryEl: $('#histSummaryMetrics'),
-        chartId: 'envHistLineChart',
+        tempChartId: 'envHistTempChart',
+        humidityChartId: 'envHistHumidityChart',
+        aqiChartId: 'envHistAqiChart',
         tableEl: $('#envHistTable')
       });
     } catch (err) {
@@ -385,6 +521,7 @@ async function initEnvironmentPage() {
   }
 
   $('#envReloadBtn')?.addEventListener('click', applyEnvControls);
+  stateSelect?.addEventListener('change', applyEnvControls);
   dateInput?.addEventListener('change', applyEnvControls);
   $('#analyzeBtn')?.addEventListener('click', () => { window.location.href = 'results.html'; });
 
@@ -413,6 +550,19 @@ async function initDashboardPage() {
 
   let currentLiveWeather = null;
 
+  function renderDriverList(containerEl, factors) {
+    if (!containerEl) return;
+    containerEl.innerHTML = (factors || []).map(f => `
+      <div class="driver-row">
+        <div>
+          <strong>${f.factor}</strong> <span class="badge badge-info">${f.value}</span>
+          <small>${f.explanation}</small>
+          <div class="bar"><i style="width:${Math.min(100, (f.points / Math.max(1, f.maxPoints)) * 100)}%"></i></div>
+        </div>
+        <div class="driver-value">+${f.points}/${f.maxPoints}</div>
+      </div>`).join('');
+  }
+
   function renderRiskCard(riskObj, sourceLabel) {
     if (!riskObj || !riskObj.available) {
       $('#riskScore').textContent = '--';
@@ -421,6 +571,8 @@ async function initDashboardPage() {
       $('#riskRing').style.background = 'conic-gradient(#203a34 0deg,#203a34 360deg)';
       $('#riskMessage').textContent = riskObj?.reason || 'Required weather data is unavailable; cannot calculate Heat Risk Score.';
       $('#driverList').innerHTML = '';
+      $('#riskPersonalFactorsWrap').hidden = true;
+      $('#riskPrecautionsWrap').hidden = true;
       return;
     }
 
@@ -431,19 +583,25 @@ async function initDashboardPage() {
     $('#riskRing').style.background = `conic-gradient(${color} ${riskObj.score * 3.6}deg,#203a34 ${riskObj.score * 3.6}deg)`;
     $('#riskMessage').textContent = riskObj.explanation;
 
-    const factors = riskObj.environmentalFactors || riskObj.contributingFactors || [];
-    $('#driverList').innerHTML = factors.map(f => `
-      <div class="driver-row">
-        <div>
-          <strong>${f.factor}</strong> <span class="badge badge-info">${f.value}</span>
-          <small>${f.explanation}</small>
-          <div class="bar"><i style="width:${Math.min(100, (f.points / Math.max(1, f.maxPoints)) * 100)}%"></i></div>
-        </div>
-        <div class="driver-value">+${f.points}/${f.maxPoints}</div>
-      </div>`).join('');
+    const envFactors = riskObj.environmentalFactors || riskObj.contributingFactors || [];
+    renderDriverList($('#driverList'), envFactors);
 
-    if (sourceLabel === 'environmental' && riskObj.precautions?.length) {
-      // Show environmental precautions until personal screening runs
+    if (riskObj.personalFactors?.length) {
+      $('#riskPersonalFactorsWrap').hidden = false;
+      renderDriverList($('#riskPersonalFactors'), riskObj.personalFactors);
+    } else {
+      $('#riskPersonalFactorsWrap').hidden = true;
+    }
+
+    const precautions = riskObj.preventiveActions || riskObj.precautions || [];
+    if (precautions.length) {
+      $('#riskPrecautionsWrap').hidden = false;
+      $('#riskPrecautionsList').innerHTML = precautions.map(p => `<li>${p}</li>`).join('');
+    } else {
+      $('#riskPrecautionsWrap').hidden = true;
+    }
+
+    if (sourceLabel === 'environmental') {
       $('#dashLiveRiskBadge').className = `badge ${riskBadgeClass(riskObj.category)}`;
       $('#dashLiveRiskBadge').textContent = `${riskObj.category} (${riskObj.score}/100)`;
     }
@@ -468,14 +626,7 @@ async function initDashboardPage() {
       ['Env / Personal Breakdown', `${sc.scaledEnvironmentalContribution}/70 Env + ${sc.personalVulnerabilityContribution}/30 Personal`]
     ].map(([k, v]) => `<div class="summary-item"><small>${k}</small><strong>${v}</strong></div>`).join('');
 
-    $('#personalFactorsList').innerHTML = sc.personalFactors.map(f => `
-      <div class="driver-row">
-        <div>
-          <strong>${f.factor}</strong> <span class="badge badge-info">${f.value}</span>
-          <small>${f.explanation}</small>
-        </div>
-        <div class="driver-value">+${f.points}/${f.maxPoints}</div>
-      </div>`).join('');
+    renderDriverList($('#personalFactorsList'), sc.personalFactors);
 
     // Section 5: Personalized Heat-Safety Recommendations
     $('#recommendationsEmpty').hidden = true;
@@ -495,23 +646,24 @@ async function initDashboardPage() {
     try {
       const resp = await fetch(`${API_BASE}/api/weather?lat=${encodeURIComponent(activeLoc.lat)}&lon=${encodeURIComponent(activeLoc.lon)}&state=${encodeURIComponent(stateLabel)}`);
       const d = await resp.json();
-      if (!resp.ok) throw new Error(d.error || `Weather API failed (HTTP ${resp.status})`);
+      if (!resp.ok) throw new Error(d.error || `Weather service failed (HTTP ${resp.status})`);
 
       currentLiveWeather = d;
       saveSession('env', d);
 
       const envRisk = d.environmentalRisk || {};
+      const aq = d.airQuality || {};
       const locationDisplay = `${stateLabel}${activeLoc.district ? ` (${activeLoc.district})` : ''}${activeLoc.pincode ? ` · ${activeLoc.pincode}` : ''}`;
 
       const cards = [
-        ['📍', 'Current Location', locationDisplay, `Weather station: ${d.location}`],
-        ['☀', 'Current Temperature', fmt(d.temperatureC, ' °C'), `Min ${fmt(d.minTemperatureC, ' °C')} / Max ${fmt(d.maxTemperatureC, ' °C')}`],
-        ['🌡', 'Feels Like', fmt(d.feelsLikeC, ' °C'), `Heat Index ${fmt(d.heatIndexC, ' °C')}`],
+        ['📍', 'Selected Location', locationDisplay, `${d.source}`],
+        ['☀', 'Temperature', fmt(d.temperatureC, ' °C'), `Min ${fmt(d.minTemperatureC, ' °C')} / Max ${fmt(d.maxTemperatureC, ' °C')}`],
+        ['🌡', 'Feels-Like / Apparent', fmt(d.feelsLikeC, ' °C'), `Heat Index ${fmt(d.heatIndexC, ' °C')}`],
         ['💧', 'Humidity', fmt(d.humidityPercent, ' %', 0), `Precip ${fmt(d.precipitationMm, ' mm', 1)}`],
         ['≋', 'Wind Speed', fmt(d.windKph, ' km/h'), `Pressure ${fmt(d.pressureHpa, ' hPa', 0)}`],
         ['⛅', 'Weather Condition', d.condition || 'Unavailable', `UV Index: ${d.uvIndex ?? 'Unavailable'}`],
-        ['🕒', 'Last Updated', d.lastUpdated || d.observationTime || 'Unavailable', d.tzId || 'Local time'],
-        ['🛡', 'Current Risk Category', envRisk.available ? envRisk.category : 'Unavailable', envRisk.available ? `Env Score ${envRisk.score}/100` : 'Weather required']
+        ['🕒', 'Last Updated', d.lastUpdated || d.observationTime || 'Unavailable', aq.available ? `Live US AQI: ${aq.usAqi} (${aq.usAqiCategory})` : (d.tzId || 'IST')],
+        ['🛡', 'Current Heat-Risk Category', envRisk.available ? envRisk.category : 'Unavailable', envRisk.available ? `Env Score ${envRisk.score}/100` : 'Weather required']
       ];
       $('#dashLiveGrid').innerHTML = cards.map(([ico, label, val, sub]) => `
         <div class="metric">
@@ -521,12 +673,11 @@ async function initDashboardPage() {
           <span class="sub">${sub}</span>
         </div>`).join('');
 
-      $('#dashLiveMeta').textContent = `Source: WeatherAPI · Retrieved at ${new Date(d.retrievedAt).toLocaleString()} · Coordinates: ${activeLoc.lat}, ${activeLoc.lon}`;
+      $('#dashLiveMeta').textContent = `${d.attributionNote || d.source} · Retrieved at ${new Date(d.retrievedAt).toLocaleString()} · Coordinates: ${activeLoc.lat}, ${activeLoc.lon}`;
       $('#resultSub').textContent = `${locationDisplay} · ${d.temperatureC} °C · ${d.humidityPercent}% humidity · ${d.condition}`;
 
       renderRiskCard(envRisk, 'environmental');
 
-      // Re-run saved screening profile automatically when location weather updates
       const savedProfile = loadSession('screening_profile');
       if (savedProfile && savedProfile.age && savedProfile.bloodPressureStatus) {
         await submitDashboardScreening(savedProfile, d);
@@ -556,12 +707,15 @@ async function initDashboardPage() {
       const h = await resp.json();
       if (!resp.ok) throw new Error(h.error || `HTTP ${resp.status}`);
 
-      $('#dashHistChartSub').textContent = `${stateLabel} · Calendar date ${h.monthDay} across 2021–2025${h.years.some(y => y.year > 2025) ? ' & current year' : ''}`;
+      $('#dashHistTempSub').textContent = `${stateLabel} · ${h.monthDay} across 2021–2025 (Open-Meteo ERA5 reanalysis estimate, not direct station observations)`;
       renderHistoricalComparison2021To2025(h, {
         badgeEl: $('#dashHistBadge'),
+        distinctionEl: $('#dashHistDistinctionNote'),
         unavailableEl: $('#dashHistUnavailableAlert'),
         summaryEl: $('#dashHistSummaryCards'),
-        chartId: 'dashHistLineChart',
+        tempChartId: 'dashHistTempChart',
+        humidityChartId: 'dashHistHumidityChart',
+        aqiChartId: 'dashHistAqiChart',
         tableEl: $('#dashHistTable')
       });
     } catch (err) {
@@ -604,7 +758,6 @@ async function initDashboardPage() {
     }
   }
 
-  // Restore saved screening inputs into dashboard form
   const existingProfile = loadSession('screening_profile');
   if (existingProfile) {
     if (existingProfile.age != null) $('#dashAge').value = existingProfile.age;
@@ -656,13 +809,19 @@ async function initDashboardPage() {
     return loc;
   }
 
-  $('#dashLocationReloadBtn')?.addEventListener('click', async () => {
+  async function updateDashboardForLocation() {
     const updated = await resolveDashboardLocation();
     if (!updated) return;
     await Promise.all([
       loadDashboardWeather(updated),
       loadDashboardHistorical(updated, dateInput.value)
     ]);
+  }
+
+  $('#dashLocationReloadBtn')?.addEventListener('click', updateDashboardForLocation);
+  stateSelect?.addEventListener('change', () => {
+    pinInput.value = '';
+    updateDashboardForLocation();
   });
 
   $('#dashHistRefreshBtn')?.addEventListener('click', () => {
@@ -671,7 +830,6 @@ async function initDashboardPage() {
     loadDashboardHistorical(loc, dateInput.value);
   });
 
-  // Automatically update historical graph when date changes
   dateInput?.addEventListener('change', () => {
     if (!dateInput.value) return;
     loc.analysisDate = dateInput.value;

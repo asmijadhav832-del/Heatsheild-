@@ -2,8 +2,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const app = require('../server');
+const { resolveCalendarDateForYear, isLeapYear } = require('../services/historicalService');
 
-test('Express API endpoints support risk-score, screening, location, and have no mortality endpoints', async () => {
+test('isLeapYear and resolveCalendarDateForYear handle Feb 29 honestly', () => {
+  assert.equal(isLeapYear(2024), true);
+  assert.equal(isLeapYear(2021), false);
+  assert.equal(isLeapYear(2025), false);
+
+  assert.equal(resolveCalendarDateForYear(2024, '02-29').exists, true);
+  assert.equal(resolveCalendarDateForYear(2024, '02-29').date, '2024-02-29');
+  assert.equal(resolveCalendarDateForYear(2021, '02-29').exists, false);
+  assert.equal(resolveCalendarDateForYear(2025, '02-29').exists, false);
+});
+
+test('Express API endpoints support Open-Meteo health, risk-score, screening, and no mortality endpoints', async () => {
   const server = http.createServer(app);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -13,6 +25,7 @@ test('Express API endpoints support risk-score, screening, location, and have no
     assert.equal(h.status, 200);
     const hj = await h.json();
     assert.equal(hj.ok, true);
+    assert.match(hj.primaryWeatherProvider, /Open-Meteo/i);
     assert.ok(!hj.modules.includes('excel-heat-health-datasets'));
 
     // Removed mortality endpoints must not exist

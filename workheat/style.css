@@ -100,11 +100,11 @@ input:focus,select:focus{border-color:var(--mint);box-shadow:0 0 0 3px #62e6ba14
 .bar i{height:100%;display:block;border-radius:9px;background:var(--mint)}
 .driver-value{text-align:right;color:var(--mint);font-weight:700}
 .chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}
-.chart-card{padding:22px;display:flex;flex-direction:column;gap:10px;min-height:340px}
+.chart-card{padding:24px;display:flex;flex-direction:column;gap:10px;min-height:370px}
 .chart-card.full{grid-column:1 / -1}
-.chart-card h3{margin:0;font-size:18px}
+.chart-card h3{margin:0;font-size:19px}
 .chart-sub{font-size:12px;color:var(--muted);margin:0}
-.chart-wrap{position:relative;height:260px;width:100%}
+.chart-wrap{position:relative;height:290px;width:100%}
 .tab-bar{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0 24px;border-bottom:1px solid var(--line);padding-bottom:14px}
 .tab-btn{background:#0b1a17;border:1px solid var(--line);color:var(--muted);padding:11px 18px;border-radius:12px;font:600 13px "DM Sans";cursor:pointer}
 .tab-btn:hover{border-color:var(--mint);color:var(--text)}
